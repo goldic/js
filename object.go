@@ -220,6 +220,14 @@ func (obj Object) URLValues() (values url.Values) {
 	return
 }
 
+// ForEach iterates over all key-value pairs in the object.
+func (obj Object) ForEach(fn func(key string, v Value)) Object {
+	for _, key := range obj.Keys() {
+		fn(key, obj.Get(key))
+	}
+	return obj
+}
+
 // ParseObject parses the object from bytes (JSON).
 func ParseObject(data []byte) (obj Object, err error) {
 	if data = bytes.TrimSpace(data); len(data) > 0 {

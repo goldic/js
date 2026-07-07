@@ -20,21 +20,28 @@ func UnmarshalFile(filename string, v any) (err error) {
 	return
 }
 
-func MarshalToFile(filename string, v any) (err error) {
-	defer catch(&err)
-	f := must(os.Create(filename))
-	defer f.Close()
-	check(json.NewEncoder(f).Encode(v))
-	return
+func MarshalToFile(filename string, v any) error {
+	return marshalToFile(filename, v, false)
 }
 
-func MarshalIndentToFile(filename string, v any) (err error) {
+func MarshalIndentToFile(filename string, v any) error {
+	return marshalToFile(filename, v, true)
+}
+
+func marshalToFile(filename string, v any, indent bool) (err error) {
 	defer catch(&err)
-	f := must(os.Create(filename))
-	defer f.Close()
-	e := json.NewEncoder(f)
-	e.SetIndent("", "  ")
-	check(e.Encode(v))
+	tmpFilename := filename + "__.tmp"
+	defer os.Remove(tmpFilename)
+	func() {
+		f := must(os.Create(tmpFilename))
+		defer f.Close()
+		enc := json.NewEncoder(f)
+		if indent {
+			enc.SetIndent("", " ")
+		}
+		check(enc.Encode(v))
+	}()
+	check(os.Rename(tmpFilename, filename))
 	return
 }
 

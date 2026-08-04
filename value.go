@@ -372,6 +372,10 @@ func ParseTime(s string) (time.Time, error) {
 			return time.Unix(ts, 0), err
 		}
 
+	case 13:
+		ts, err := strconv.ParseInt(s, 10, 64)
+		return time.Unix(ts/1e3, (ts%1e3)*1e6), err
+
 	case 16:
 		switch {
 		case strings.IndexByte(s, '-') > 0:

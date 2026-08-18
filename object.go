@@ -55,7 +55,7 @@ func (obj Object) Bytes() []byte {
 
 // IndentString converts the object to a formatted string (pretty JSON).
 func (obj Object) IndentString() string {
-	return string(must(json.MarshalIndent(map[string]any(obj), "", "  ")))
+	return IndentEncode(map[string]any(obj))
 }
 
 // Len returns the number of key-value pairs in the object.
@@ -104,16 +104,9 @@ func (obj Object) Extend(o ...Object) Object {
 	return obj
 }
 
-func (obj Object) get(name string) any {
-	if obj != nil {
-		return obj[name]
-	}
-	return nil
-}
-
 // Get retrieves the value for the given key as a Value.
 func (obj Object) Get(name string) Value {
-	return Value{obj.get(name)}
+	return Value{obj[name]}
 }
 
 // GetBool retrieves the boolean value by key.

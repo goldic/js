@@ -285,6 +285,10 @@ func IsInt(v any) bool {
 	return false
 }
 
+func ToBool(v any) bool {
+	return NewValue(v).Bool()
+}
+
 func ToStr(v any) string {
 	return NewValue(v).String()
 }
@@ -295,6 +299,10 @@ func ToNum(v any) float64 {
 
 func ToInt(v any) int {
 	return NewValue(v).Int()
+}
+
+func ToInt64(v any) int64 {
+	return NewValue(v).Int64()
 }
 
 func ToUint64(v any) uint64 {

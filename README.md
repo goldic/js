@@ -1,5 +1,7 @@
 # js - Lightweight JSON Utilities for Go
 
+[![Go Reference](https://pkg.go.dev/badge/github.com/goldic/js.svg)](https://pkg.go.dev/github.com/goldic/js)
+
 `js` is a lightweight Go package designed to simplify working with JSON. It provides utility types and functions to serialize, deserialize, and manipulate JSON objects, arrays, and values seamlessly.
 
 ## Features

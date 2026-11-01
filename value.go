@@ -309,6 +309,12 @@ func ToUint64(v any) uint64 {
 	return NewValue(v).Uint64()
 }
 
+// ToTime converts v using Value.Time.
+func ToTime(v any) time.Time {
+	return NewValue(v).Time()
+}
+
+// IsEmpty reports whether v is empty according to Value.Empty.
 func IsEmpty(v any) bool {
 	return NewValue(v).Empty()
 }

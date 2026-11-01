@@ -10,6 +10,7 @@ import (
 	"time"
 )
 
+// Object maps string keys to arbitrary values and provides JSON and access helpers.
 type Object map[string]any
 
 // NewObject creates a new Object from any Go value.
@@ -184,6 +185,18 @@ func (obj Object) Keys() (keys []string) {
 		sort.Strings(keys)
 	}
 	return
+}
+
+// Values returns all values of the object (in sorted order) as Array.
+func (obj Object) Values() Array {
+	if obj == nil {
+		return nil
+	}
+	arr := make(Array, 0, len(obj))
+	for _, key := range obj.Keys() {
+		arr = append(arr, obj[key])
+	}
+	return arr
 }
 
 // MarshalTo unmarshals the object into another structure.

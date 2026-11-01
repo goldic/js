@@ -7,14 +7,18 @@ import (
 	"runtime"
 )
 
+// Marshal returns the JSON encoding of v and any encoding error.
 func Marshal(v any) ([]byte, error) {
 	return json.Marshal(v)
 }
 
+// Encode returns the JSON encoding of v as a string and panics on an encoding error.
 func Encode(v any) string {
 	return string(must(json.Marshal(v)))
 }
 
+// IndentEncode returns JSON formatted with two-space indentation
+// and panics on an encoding error.
 func IndentEncode(v any) string {
 	return string(must(json.MarshalIndent(v, "", "  ")))
 }

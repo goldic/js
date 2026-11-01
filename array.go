@@ -6,6 +6,7 @@ import (
 	"strings"
 )
 
+// Array is a slice of arbitrary values with conversion and collection helpers.
 type Array []any
 
 // NewArray creates a new array.
@@ -49,9 +50,8 @@ func (arr Array) IsNull() bool {
 }
 
 // Push adds an element to the array.
-func (arr *Array) Push(v ...any) *Array {
+func (arr *Array) Push(v ...any) {
 	*arr = append(*arr, v...)
-	return arr
 }
 
 // Unshift adds an element to the beginning of the array.
@@ -202,6 +202,11 @@ func (arr Array) Nums() []float64 {
 		vv[i] = ToNum(v)
 	}
 	return vv
+}
+
+// Set converts the array's comparable values to a Set, discarding duplicates.
+func (arr Array) Set() Set {
+	return NewSet(arr...)
 }
 
 // MarshalTo deserializes the array into another structure.

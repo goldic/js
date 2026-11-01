@@ -235,7 +235,7 @@ Represents a flexible type that can hold any JSON value. It abstracts away the s
 - **`ReadValue(r io.Reader) (Value, error)`**  
   Reads JSON from an `io.Reader` and returns a `Value`.
 
-- **`Value() any`**  
+- **`Any() any`**
   Returns the underlying Go value.
 
 - **`String() string`**  

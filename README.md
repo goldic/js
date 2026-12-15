@@ -1,357 +1,313 @@
-# js - Lightweight JSON Utilities for Go
+# js
 
 [![Go Reference](https://pkg.go.dev/badge/github.com/goldic/js.svg)](https://pkg.go.dev/github.com/goldic/js)
 
-`js` is a lightweight Go package designed to simplify working with JSON. It provides utility types and functions to serialize, deserialize, and manipulate JSON objects, arrays, and values seamlessly.
+Read, search, and transform JSON in Go without defining a struct for every response.
+Use `js.Value` to follow a path, `js.Array` to search a list, and `js.Object` to work with named fields.
 
-## Features
-
-- **JSON Parsing and Encoding**: Easily parse and encode JSON data from files, strings, and streams.
-- **Flexible Value Handling**: Work with dynamic values of any type, including objects and arrays, without boilerplate code.
-- **Utility Functions**: Simplify common operations like comparisons, type conversions, and JSON formatting.
-- **Array and Object Manipulation**: Perform common operations on arrays and objects, such as filtering, mapping, and extending.
-
-## Installation
-
-To install the package, use `go get`:
-
-```bash
+```sh
 go get github.com/goldic/js
 ```
 
-## Usage
+## Examples
 
-### Parsing JSON
+Each example is a complete program. Save one as `main.go` in your Go module and run `go run main.go`.
 
-You can easily parse JSON data from strings, files, or streams using `Parse` or `ReadValue`:
+- [Read nested fields and array elements](#read-nested-fields-and-array-elements)
+- [Find an item in an array](#find-an-item-in-an-array)
+- [Search an object by key or value](#search-an-object-by-key-or-value)
+- [Filter records and build a JSON response](#filter-records-and-build-a-json-response)
+- [Fetch live prices from Binance](#fetch-live-prices-from-binance)
+- [Send HTTP headers and POST parameters](#send-http-headers-and-post-parameters)
+
+### Read nested fields and array elements
+
+Extract the shipping address from the last order. A negative index counts from the end of the array.
+You can chain `Get` calls or pass the entire path to `GetPath`.
 
 ```go
+package main
+
 import (
-  "encoding/json"
-  "fmt"
-  "log"
+	"fmt"
+	"log"
+
+	"github.com/goldic/js"
 )
 
-type User struct {
-  Name string json:"name"
-  Age  int    json:"age"
-}
+func main() {
+	data := []byte(`{
+		"customer": {
+			"orders": [
+				{"id": 41, "shipping": {"city": "Paris"}},
+				{"id": 42, "shipping": {"city": "London"}}
+			]
+		}
+	}`)
 
-type Response struct {
-  Data []User json:"data"
-  Ok   bool   json:"ok"
+	doc, err := js.Parse(data)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	order := doc.Get("customer").Get("orders").Get(-1)
+	address := order.Get("shipping").Object()
+	fmt.Println(order.Get("id").Int(), address.GetStr("city"))
+
+	fmt.Println(doc.GetPath("customer.orders.-1.shipping.city"))
+	fmt.Println(order.GetPath("billing.city").IsNull())
 }
+```
+
+```text
+42 London
+London
+true
+```
+
+A missing key or an out-of-range index returns a null value, so you can keep chaining calls.
+Use `Get("a.b")` for a literal key containing a dot. `GetPath("a.b")` reads two nested keys.
+
+### Find an item in an array
+
+Look up a product by SKU, then find the first product that is both in stock and under $50.
+
+```go
+package main
+
+import (
+	"fmt"
+
+	"github.com/goldic/js"
+)
 
 func main() {
-  response := []byte({"data": [{"name": "Alice", "age": 30}, {"name": "Bob", "age": 25}, {"name": "Charlie", "age": 35}], "ok": true})
-  var res Response
-  if err := json.Unmarshal(response, &res); err != nil {
-  log.Fatal(err)
-  }
-  
-  `", user.Name, user.Age)
-  }
-  }
-  }}`)
-  user, err := js.Parse(data)
-  if err != nil {
-    panic(err)
-  }
-  
-  }
-```
+	products := js.MustParse([]byte(`[
+		{"sku": "KB-1", "name": "Keyboard", "stock": 0, "price": 45},
+		{
+			"sku": "HD-2", "name": "Headset", "stock": 3, "price": 70,
+			"colors": ["black", "blue"]
+		},
+		{"sku": "MS-3", "name": "Mouse",    "stock": 8, "price": 25}
+	]`)).Array()
 
-### Working with Objects
+	if item := products.FindObjectBy("sku", "HD-2"); item != nil {
+		fmt.Println(item.GetStr("name"), item.GetInt("stock"))
+		fmt.Println(item.GetArr("colors").IndexOf("blue"))
+	}
 
-You can create and manipulate JSON objects easily:
-
-```go
-obj := js.NewObject(map[string]any{
-    "name": "Alice",
-    "age": 30,
-})
-
-obj.Set("city", "Wonderland")
-fmt.Println(obj.String()) // Output: {"name":"Alice","age":30,"city":"Wonderland"}
-```
-
-### Working with Arrays
-
-Easily work with JSON arrays:
-
-```go
-arr := js.NewArray("Apple", "Banana", "Cherry")
-arr.Push("Date")
-fmt.Println(arr.String()) // Output: ["Apple","Banana","Cherry","Date"]
-```
-
-### Encoding and Writing JSON
-
-Serialize any value to JSON or write it to a file or stream:
-
-```go
-data := js.NewValue(map[string]any{"name": "Bob", "age": 25})
-fmt.Println(data.JSON()) // Output: {"name":"Bob","age":25}
-
-err := js.MarshalToFile("data.json", data)
-if err != nil {
-    panic(err)
+	match := products.FindObject(func(item js.Object) bool {
+		return item.GetInt("stock") > 0 && item.GetNum("price") < 50
+	})
+	if match != nil {
+		fmt.Println(match.GetStr("sku"))
+	}
 }
 ```
 
-### Utility Functions
-
-- **Comparisons**: Easily compare values with `Cmp`, `Equal`.
-- **Type Conversions**: Convert to strings, numbers, and more with `ToStr`, `ToNum`, `ToInt`.
-- **Logical Operations**: Simplify conditional logic with `Or` and `And`.
-
-```go
-v1 := js.NewValue(10)
-v2 := js.NewValue("10")
-
-fmt.Println(v1.Equal(v2)) // Output: true
-fmt.Println(js.Cmp(15, 10)) // Output: 1
+```text
+Headset 3
+1
+MS-3
 ```
 
-## API Documentation for js Package
-
-### type `Object map[string]any`
-
-Represents a JSON object (`map[string]any`). It is a flexible and dynamic structure to hold key-value pairs. You can set, get, delete, and iterate over the keys.
-
-#### Methods
-
-- **`NewObject(v any) Object`**  
-  Creates a new `Object` from any valid Go value (typically a map).
-
-- **`Set(key string, value any)`**  
-  Adds or updates a key-value pair in the object.
-
-- **`Get(key string) Value`**  
-  Retrieves the value associated with a given key as a `Value`. If the key doesn't exist, it returns an empty `Value`.
-
-- **`Delete(key string)`**  
-  Removes a key-value pair from the object.
-
-- **`Has(key string) bool`**  
-  Checks whether a key exists in the object.
-
-- **`Keys() []string`**  
-  Returns all the keys in the object as a slice of strings.
-
-- **`String() string`**  
-  Converts the entire object to a JSON string.
-
-- **`Len() int`**  
-  Returns the number of key-value pairs in the object.
-
-- **`IsNull() bool`**  
-  Returns true if the object is nil.
-
-- **`Unmarshal(v any) error`**  
-  Deserializes the object’s JSON representation into the provided Go value.
-
-### type`Array []any`
-
-Represents a JSON array (`[]any`). It is designed to manage a list of elements, providing various utility methods to manipulate and retrieve data.
-
-#### Methods
-
-- **`NewArray(value ...any) Array`**  
-  Creates a new `Array` from the provided elements.
-
-- **`ToArray[T any](vv ...T) Array`**  
-  Converts any slice of a specific type to an `Array`.
-
-- **`Push(v any)`**  
-  Appends a value to the array.
-
-- **`Eq(i int) Value`**  
-  Returns the element at the given index as a `Value`.
-
-- **`ForEach(fn func(Value))`**  
-  Iterates over each element in the array and applies the provided function to it.
-
-- **`ForEachObject(fn func(Object))`**  
-  Iterates over each element in the array and applies the provided function, treating each element as an `Object`.
-
-- **`FindObject(fn func(Object) bool) Object`**  
-  Returns the first object in the array that matches the condition specified by the function.
-
-- **`FindObjectBy(param string, val any) Object`**  
-  Returns the first object where the key `param` matches the value `val`.
-
-- **`Filter(fn func(Value) bool) Array`**  
-  Filters the array based on a condition and returns a new array with elements that satisfy the condition.
-
-- **`Map(fn func(Value) any) Array`**  
-  Applies a function to each element in the array and returns a new array with the results.
-
-- **`Join(sep string) string`**  
-  Joins the array elements into a single string, using the provided separator.
-
-- **`Objects() []Object`**  
-  Converts all elements of the array to objects and returns them as a slice.
-
-- **`Strings() []string`**  
-  Converts all elements of the array to strings.
-
-- **`Ints() []int`**  
-  Converts all elements of the array to integers.
-
-- **`Nums() []float64`**  
-  Converts all elements of the array to floating-point numbers.
-
-- **`Len() int`**  
-  Returns the number of elements in the array.
-
-- **`IsNull() bool`**  
-  Returns true if the array is nil.
-
-- **`Bytes() []byte`**  
-  Returns the array as a JSON-encoded byte slice.
-
-- **`String() string`**  
-  Converts the entire array to a JSON string.
-
-- **`Unmarshal(v any) error`**  
-  Deserializes the array’s JSON representation into the provided Go value.
-
-### type `Value struct{}`
-
-Represents a flexible type that can hold any JSON value. It abstracts away the specific JSON type, allowing you to work with any JSON data as a `Value`. It provides methods to convert the value into specific types like strings, numbers, or arrays.
-
-#### Methods
-
-- **`NewValue(v any) Value`**  
-  Creates a new `Value` from any Go value.
-
-- **`Parse(data []byte) (Value, error)`**  
-  Parses a JSON byte slice and returns a `Value`.
-
-- **`MustParse(data []byte) Value`**  
-  Parses a JSON byte slice and returns a `Value`, panicking on error.
-
-- **`ReadValue(r io.Reader) (Value, error)`**  
-  Reads JSON from an `io.Reader` and returns a `Value`.
-
-- **`Any() any`**
-  Returns the underlying Go value.
-
-- **`String() string`**  
-  Converts the value to a string.
-
-- **`Int() int`**  
-  Converts the value to an integer.
-
-- **`Int64() int64`**  
-  Converts the value to a 64-bit integer.
-
-- **`Uint64() uint64`**  
-  Converts the value to an unsigned 64-bit integer.
-
-- **`Float64() float64`**  
-  Converts the value to a floating-point number.
-
-- **`Bool() bool`**  
-  Converts the value to a boolean.
-
-- **`Array() Array`**  
-  Converts the value to an `Array`.
-
-- **`Object() Object`**  
-  Converts the value to an `Object`.
-
-- **`Objects() []Object`**  
-  Converts the value to a slice of `Object` if it's an array.
-
-- **`IsNull() bool`**  
-  Returns true if the value is nil.
-
-- **`IsNum() bool`**  
-  Returns true if the value is a number.
-
-- **`IsObject() bool`**  
-  Returns true if the value is an object.
-
-- **`IsArray() bool`**  
-  Returns true if the value is an array.
-
-- **`Equal(b any) bool`**  
-  Checks whether the current value is equal to another value.
-
-- **`Cmp(b any) int`**  
-  Compares the value with another value, returning -1, 0, or 1.
-
-- **`Empty() bool`**  
-  Checks if the value is empty (e.g., empty string, nil object, etc.).
-
-- **`Bytes() []byte`**  
-  Converts the value to a JSON-encoded byte slice.
-
-- **`JSON() string`**  
-  Converts the value to a JSON string.
-
-- **`MarshalJSON() ([]byte, error)`**  
-  Marshals the value to a JSON byte slice.
-
-- **`UnmarshalJSON(data []byte) error`**  
-  Unmarshals a JSON byte slice into the value.
-
-- **`MarshalTo(val any) error`**  
-  Unmarshals the JSON representation of the value into the provided Go value.
-
-### Utility Functions
-
-- **`Marshal(v any) ([]byte, error)`**  
-  Marshals any Go value into JSON.
-
-- **`Encode(v any) string`**  
-  Encodes any Go value into a JSON string.
-
-- **`IndentEncode(v any) string`**  
-  Encodes any Go value into a prettified JSON string.
-
-- **`MarshalToFile(filename string, v any) error`**  
-  Marshals a value and writes it to a file as JSON.
-
-- **`MarshalIndentToFile(filename string, v any) error`**  
-  Marshals a value as prettified JSON and writes it to a file.
-
-- **`UnmarshalFile(filename string, v any) error`**  
-  Reads JSON from a file and unmarshals it into a Go value.
-
-- **`ParseFile(filename string) (Value, error)`**  
-  Parses a JSON file into a `Value`.
-
-- **`Write(w io.Writer, v any) error`**  
-  Encodes a Go value as JSON and writes it to an `io.Writer`.
-
-- **`Cmp(a, b any) int`**  
-  Compares two values, returning -1, 0, or 1.
-
-- **`ToStr(v any) string`**  
-  Converts a value to a string.
-
-- **`ToNum(v any) float64`**  
-  Converts a value to a floating-point number.
-
-- **`ToInt(v any) int`**  
-  Converts a value to an integer.
-
-- **`ToUint64(v any) uint64`**  
-  Converts a value to an unsigned 64-bit integer.
-
-- **`IsEmpty(v any) bool`**  
-  Checks if a value is empty.
-
-- **`Or(v ...any) any`**  
-  Returns the first non-empty value from a list of values.
-
-- **`And(v ...any) bool`**  
-  Returns true if all values are non-empty.
-
+`IndexOf` returns the zero-based position of a value or `-1` if it is missing.
+`FindObjectBy` and `FindObject` return `nil` when no object matches. `FindObjectBy` uses Go's `==` operator.
+JSON numbers decode as `float64`, so use `FindObject` with a numeric getter when comparing against an `int`.
+
+### Search an object by key or value
+
+A service returns warehouses keyed by code. Look up one warehouse directly, then find all
+warehouses that can ship at least five units. `ForEach` visits keys in sorted order.
+
+```go
+package main
+
+import (
+	"fmt"
+
+	"github.com/goldic/js"
+)
+
+func main() {
+	warehouses := js.MustParseObject([]byte(`{
+		"LHR": {"city": "London",    "stock": 12},
+		"CDG": {"city": "Paris",     "stock": 7},
+		"AMS": {"city": "Amsterdam", "stock": 2}
+	}`))
+
+	fmt.Println(warehouses.GetObj("LHR").GetStr("city"))
+
+	warehouses.ForEach(func(code string, warehouse js.Value) {
+		if stock := warehouse.Get("stock").Int(); stock >= 5 {
+			fmt.Println(code, stock)
+		}
+	})
+}
+```
+
+```text
+London
+CDG 7
+LHR 12
+```
+
+### Filter records and build a JSON response
+
+Keep paid orders and calculate each line total in cents. `Filter` and `Map` each return a new array.
+
+```go
+package main
+
+import (
+	"fmt"
+
+	"github.com/goldic/js"
+)
+
+func main() {
+	orders := js.MustParse([]byte(`[
+		{"id": 41, "paid": true,  "qty": 2, "unitCents": 1250},
+		{"id": 42, "paid": false, "qty": 1, "unitCents": 900},
+		{"id": 43, "paid": true,  "qty": 3, "unitCents": 500}
+	]`)).Array()
+
+	paid := orders.Filter(func(order js.Value) bool {
+		return order.Get("paid").Bool()
+	})
+	items := paid.Map(func(order js.Value, _ int) any {
+		return js.Object{
+			"id":         order.Get("id").Int(),
+			"totalCents": order.Get("qty").Int() * order.Get("unitCents").Int(),
+		}
+	})
+
+	fmt.Println(js.Encode(js.Object{"count": items.Len(), "items": items}))
+}
+```
+
+```json
+{"count":2,"items":[{"id":41,"totalCents":2500},{"id":43,"totalCents":1500}]}
+```
+
+### Fetch live prices from Binance
+
+Use `js.Load` to fetch two symbols from the public
+[Binance price ticker](https://github.com/binance/binance-spot-api-docs/blob/master/rest-api.md#ticker-price).
+The endpoint accepts a JSON array in the `symbols` query parameter and returns prices as strings.
+Reading each price with `GetStr` preserves the decimal digits supplied by the exchange.
+
+```go
+package main
+
+import (
+	"fmt"
+	"log"
+	"net/url"
+
+	"github.com/goldic/js"
+)
+
+func main() {
+	const endpoint = "https://data-api.binance.vision/api/v3/ticker/price"
+	symbols := js.Array{"BTCUSDT", "ETHUSDT"}
+	query := url.Values{}
+	query.Set("symbols", js.Encode(symbols))
+
+	quotes, err := js.Load(endpoint + "?" + query.Encode())
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	for _, quote := range quotes.Objects() {
+		fmt.Println(quote.GetStr("symbol"), quote.GetStr("price"))
+	}
+}
+```
+
+The prices in this sample will change when you run the program.
+
+```text
+BTCUSDT 45028.01000000
+ETHUSDT 1378.00000000
+```
+
+### Send HTTP headers and POST parameters
+
+[httpbin](https://httpbin.org/) echoes the request as JSON. Send the same search twice
+and inspect the fields the server received. `js.RequestValue` sets `Content-Type` based on the body.
+
+| Go body | Content-Type | Echoed field |
+| --- | --- | --- |
+| `url.Values` | `application/x-www-form-urlencoded` | `form` |
+| `js.Object` | `application/json` | `json` |
+
+```go
+package main
+
+import (
+	"fmt"
+	"log"
+	"net/http"
+	"net/url"
+
+	"github.com/goldic/js"
+)
+
+func main() {
+	const endpoint = "https://httpbin.org/post"
+	headers := js.Object{
+		"User-Agent": "quotes-cli/1.0",
+		"X-Client":   "quotes-cli",
+	}
+
+	form := url.Values{}
+	form.Set("symbol", "BTCUSDT")
+	form.Set("limit", "5")
+
+	reply, err := js.RequestValue(http.MethodPost, endpoint, headers, form)
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(reply.GetPath("headers.X-Client"))
+	fmt.Println(reply.Get("form").JSON())
+
+	body := js.Object{"symbol": "BTCUSDT", "limit": 5}
+	reply, err = js.RequestValue(http.MethodPost, endpoint, headers, body)
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(reply.Get("json").JSON())
+}
+```
+
+Form values arrive as strings. The JSON body preserves the numeric type of `limit`.
+
+```text
+quotes-cli
+{"limit":"5","symbol":"BTCUSDT"}
+{"limit":5,"symbol":"BTCUSDT"}
+```
+
+The HTTP helpers treat only status `200` as success. Use `js.IsHTTPError(err)` to identify a
+status error and `js.HTTPStatusCode(err)` to read its code. Use `js.Request` when you need the
+raw response bytes, including the body of an HTTP error.
+
+## More ways to read and write JSON
+
+| Task | Function |
+| --- | --- |
+| Read from an `io.Reader` | `js.ReadValue(r)` |
+| Parse a local file | `js.ParseFile("orders.json")` |
+| Decode part of a response into a Go struct | `doc.Get("customer").MarshalTo(&customer)` |
+| Write JSON to an `io.Writer` | `js.Write(w, data)` |
+| Save formatted JSON to a file | `js.MarshalIndentToFile("orders.json", data)` |
+
+Use `js.Parse` or `js.ParseObject` for input that can be malformed. The `MustParse` variants
+used with fixed examples panic on decoding errors.
+
+See the [Go package reference](https://pkg.go.dev/github.com/goldic/js) for all types and functions.
 
 ## License
 
-This project is licensed under the MIT License. See the [LICENSE](LICENSE) file for more details.
+[MIT](LICENSE)

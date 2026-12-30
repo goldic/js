@@ -645,10 +645,10 @@ func ParseTime(s string) (time.Time, error) {
 			return time.Parse("02.01.2006 15:04", s)
 		}
 
-	case 19:
+	case len(time.DateTime):
 		switch {
 		case strings.IndexByte(s, '-') > 0:
-			return time.Parse("2006-01-02 15:04:05", s)
+			return time.Parse(time.DateTime, s)
 		case strings.IndexByte(s, '/') > 0:
 			return time.Parse("2006/01/02 15:04:05", s)
 		case strings.IndexByte(s, '.') > 0:

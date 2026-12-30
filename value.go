@@ -341,6 +341,9 @@ func (v Value) Float64() (num float64) {
 // Time converts the value to a time using the supported ParseTime formats.
 // It returns the zero time if parsing fails.
 func (v Value) Time() time.Time {
+	if t, ok := v.val.(time.Time); ok {
+		return t
+	}
 	if IsNum(v) {
 		return time.Unix(NewValue(v).Int64(), 0)
 	}

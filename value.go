@@ -202,8 +202,10 @@ func (v Value) Bool() bool {
 }
 
 // String returns a textual representation of the value.
-// Strings and bytes are returned as text; Stringer, error, and Reader values
-// use their text representations. Other values fall back to JSON.
+// Strings and bytes are returned as text. time.Time values use time.DateTime
+// without fractional seconds or a time zone.
+// Stringer, error, and Reader values use their text representations.
+// Other values fall back to JSON.
 // Reading an io.Reader consumes it; read errors are ignored.
 func (v Value) String() string {
 	if isNil(v.val) {
@@ -235,6 +237,8 @@ func (v Value) String() string {
 		return strconv.FormatFloat(float64(val), 'f', -1, 64)
 	case float32:
 		return strconv.FormatFloat(float64(val), 'f', -1, 64)
+	case time.Time:
+		return val.Format(time.DateTime)
 	case fmt.Stringer:
 		return val.String()
 	case error:
@@ -593,23 +597,20 @@ func _cmp[T int64 | float64 | string](a, b T) int {
 	return 0
 }
 
-// ParseTime parses supported date and time representations, including RFC3339,
+// ParseTime parses supported date and time representations, including RFC3339Nano,
 // RFC1123Z, common numeric date layouts, and 10-digit Unix seconds or 13-digit
 // Unix milliseconds. Surrounding whitespace is ignored; empty input returns
 // the zero time without an error.
 func ParseTime(s string) (time.Time, error) {
 	s = strings.TrimSpace(s)
-	switch {
-	case len(s) == 0:
-		return time.Time{}, nil
-
-	case strings.IndexByte(s, 'Z') > 0:
-		return time.Parse(time.RFC3339, s)
-
-	case strings.IndexByte(s, 'T') > 0:
-		s = strings.Replace(s, "T", " ", 1)
+	if len(s) > 10 && s[10] == 'T' {
+		if strings.ContainsAny(s[11:], "Z+-") {
+			return time.Parse(time.RFC3339Nano, s)
+		}
+		// Accept T as a separator in timestamps without a time zone.
+		s = s[:10] + " " + s[11:]
 	}
-	//
+
 	switch len(s) {
 	case 0:
 		return time.Time{}, nil
@@ -664,15 +665,8 @@ func ParseTime(s string) (time.Time, error) {
 			return time.Parse("02.01.2006 15:04:05.999999999", s)
 		}
 
-	//case len(time.RFC1123):
-	//	return time.Parse(time.RFC1123, s)
 	case len(time.RFC1123Z):
 		return time.Parse(time.RFC1123Z, s)
-	case len(time.RFC3339):
-		return time.Parse(time.RFC3339, s)
-
-	case len(time.RFC3339Nano):
-		return time.Parse(time.RFC3339Nano, s)
 	}
 	return time.Time{}, fmt.Errorf("unknown time-format: `%s`", s)
 }

@@ -597,12 +597,17 @@ func _cmp[T int64 | float64 | string](a, b T) int {
 	return 0
 }
 
-// ParseTime parses supported date and time representations, including RFC3339Nano,
-// RFC1123Z, common numeric date layouts, and 10-digit Unix seconds or 13-digit
-// Unix milliseconds. Surrounding whitespace is ignored; empty input returns
-// the zero time without an error.
+// ParseTime accepts time.Time.String output, RFC3339Nano, RFC1123Z, common
+// numeric date layouts, 10-digit Unix seconds, and 13-digit Unix milliseconds.
+// It ignores surrounding whitespace and the optional monotonic clock reading.
+// Empty input returns the zero time without an error.
 func ParseTime(s string) (time.Time, error) {
 	s = strings.TrimSpace(s)
+	if len(s) >= len(time.DateTime+" -0700 Z") && s[10] == ' ' {
+		if parts := goTimeString.FindStringSubmatch(s); parts != nil {
+			return parseGoTime(parts[1], parts[2])
+		}
+	}
 	if len(s) > 10 && s[10] == 'T' {
 		if strings.ContainsAny(s[11:], "Z+-") {
 			return time.Parse(time.RFC3339Nano, s)
@@ -669,4 +674,22 @@ func ParseTime(s string) (time.Time, error) {
 		return time.Parse(time.RFC1123Z, s)
 	}
 	return time.Time{}, fmt.Errorf("unknown time-format: `%s`", s)
+}
+
+var goTimeString = regexp.MustCompile(`^(.+ [+-]\d{4}) (\S+)(?: m=[+-]\d+\.\d{9})?$`)
+
+func parseGoTime(timestamp, zone string) (time.Time, error) {
+	// Use the numeric offset even when the zone name is unknown to time.Parse.
+	t, err := time.Parse(time.DateTime+" -0700", timestamp)
+	if err != nil {
+		return time.Time{}, err
+	}
+	name, offset := t.Zone()
+	if zone == "UTC" && offset == 0 {
+		return t.UTC(), nil
+	}
+	if zone != name {
+		t = t.In(time.FixedZone(zone, offset))
+	}
+	return t, nil
 }

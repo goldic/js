@@ -293,6 +293,25 @@ The HTTP helpers treat only status `200` as success. Use `js.IsHTTPError(err)` t
 status error and `js.HTTPStatusCode(err)` to read its code. Use `js.Request` when you need the
 raw response bytes, including the body of an HTTP error.
 
+## Parsing dates and timestamps
+
+Use `js.ParseTime(s)` to get a `time.Time` and a parsing error. Leading and trailing
+whitespace is ignored. Empty input returns the zero time and a nil error.
+
+| Input | Examples |
+| --- | --- |
+| Calendar dates | `2024-02-29`, `2024/02/29`, `29.02.2024`, `29.02.24`, `290224` |
+| Compact dates and times | `20240229`, `20240229143542`, `20240229_143542` |
+| Local clock readings interpreted as UTC | `2024-02-29 14:35`, `29.02.2024 14:35:42.007`, `2024/02/29 14:35:42` |
+| Timestamps with a zone | `2024-02-29T14:35:42.123456789Z`, `2024-02-29T20:05:42+05:30`, `2024-02-29 09:35:42-0500` |
+| HTTP and RFC1123 dates | `Thu, 29 Feb 2024 14:35:42 GMT`, `Thu, 29 Feb 2024 20:05:42 +0530` |
+| Go and JavaScript | `time.Now().String()`, `Thu Feb 29 2024 09:35:42 GMT-0500 (Eastern Standard Time)` |
+| Unix timestamp strings | 10 digits for seconds, 13 for milliseconds, 16 for microseconds, 19 for nanoseconds |
+
+`js.ToStr(t)` formats a `time.Time` as `2006-01-02 15:04:05`. To preserve the offset
+and fractional seconds, use `t.Format(time.RFC3339Nano)` before calling `js.ParseTime`.
+Numeric arguments to `js.ToTime` are always interpreted as Unix seconds.
+
 ## More ways to read and write JSON
 
 | Task | Function |
